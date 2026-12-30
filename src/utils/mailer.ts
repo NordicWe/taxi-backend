@@ -13,10 +13,11 @@ interface SendEmailParams {
   subject: string;
   htmlContent: string;
   textContent?: string;
+  replyTo?: BrevoContact;
 }
 
 // Brevo transactional email API руу мэйл илгээх суурь функц
-async function sendEmail({ to, subject, htmlContent, textContent }: SendEmailParams): Promise<boolean> {
+async function sendEmail({ to, subject, htmlContent, textContent, replyTo }: SendEmailParams): Promise<boolean> {
   if (!config.BREVO_API_KEY || !config.MAIL_FROM_EMAIL) {
     console.warn('[mailer] BREVO_API_KEY эсвэл MAIL_FROM_EMAIL тохируулаагүй — мэйл илгээгдсэнгүй');
     return false;
@@ -36,6 +37,7 @@ async function sendEmail({ to, subject, htmlContent, textContent }: SendEmailPar
         subject,
         htmlContent,
         ...(textContent ? { textContent } : {}),
+        ...(replyTo ? { replyTo } : {}),
       }),
     });
 
@@ -203,5 +205,56 @@ export async function sendNewBookingNotification(booking: Book): Promise<boolean
     subject: `Ny bokning: ${booking.name} (${booking.from} → ${booking.to})`,
     htmlContent: html,
     textContent: text,
+  });
+}
+
+
+export interface DriverApplication {
+  name: string;
+  email: string;
+  phone: string;
+  company: string;
+  vehicle: string;
+  message: string;
+}
+
+// "Bli åkare" ansökan → admin (NOTIFY_EMAIL)
+export async function sendDriverApplication(a: DriverApplication): Promise<boolean> {
+  if (!config.NOTIFY_EMAIL) {
+    console.warn('[mailer] NOTIFY_EMAIL тохируулаагүй — өргөдөл илгээгдсэнгүй');
+    return false;
+  }
+
+  const lines: [string, string][] = [
+    ['Namn / Name', a.name],
+    ['E-post / Email', a.email],
+    ['Telefon / Phone', a.phone],
+    ['Företag / Company', a.company],
+    ['Fordon / Vehicle', a.vehicle],
+    ['Meddelande / Message', a.message],
+  ];
+  const filled = lines.filter(([, value]) => value);
+
+  return sendEmail({
+    to: [{ email: config.NOTIFY_EMAIL }],
+    replyTo: { email: a.email, name: a.name }, // "Reply" goes straight to the applicant
+    subject: `Ny åkaransökan / New driver application: ${a.name}`,
+    htmlContent: filled.map(([label, value]) => `<p><strong>${esc(label)}:</strong> ${esc(value)}</p>`).join(''),
+    textContent: filled.map(([label, value]) => `${label}: ${value}`).join('\n'),
+  });
+}
+
+// Auto-reply to the applicant. Contains nothing they typed, so the public form
+// cannot be used to send someone else a custom message.
+export async function sendApplicationReceived(email: string): Promise<boolean> {
+  const sv = 'Tack för din ansökan! Vi har tagit emot den och hör av oss så snart vi kan.';
+  const en = 'Thank you for your application! We have received it and will be in touch as soon as we can.';
+  const contact = 'Frågor? / Questions? 018 800 50 50 · bokning@nordicuppsalataxi.se';
+
+  return sendEmail({
+    to: [{ email }],
+    subject: 'Vi har tagit emot din ansökan / We received your application',
+    htmlContent: `<p>${sv}</p><p>${en}</p><p>${contact}</p><p>${esc(config.MAIL_FROM_NAME)}</p>`,
+    textContent: `${sv}\n\n${en}\n\n${contact}\n${config.MAIL_FROM_NAME}`,
   });
 }

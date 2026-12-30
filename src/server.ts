@@ -13,6 +13,8 @@ import { AdminCredential } from './model/AdminCredential';
 import bookingRoutes from './routes/bookingRoutes';
 import userRoutes from './routes/userRoutes';
 import adminRoutes from './routes/adminRoutes';
+import priceRoutes from './routes/priceRoutes';
+import applicationRoutes from './routes/applicationRoutes';
 import { notFound, errorHandler } from './middleware/errorHandler';
 
 const app = express();
@@ -33,6 +35,9 @@ app.use((req, _res, next) => {
   }
   next();
 });
+
+// Behind Vercel's proxy every request has the proxy's IP; use the visitor's IP for rate limits
+if (isVercel) app.set('trust proxy', 1);
 
 // Security
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
@@ -71,6 +76,8 @@ app.get('/health', (_req, res) => {
 app.use('/api/admin', adminRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/prices', priceRoutes);
+app.use('/api/applications', applicationRoutes);
 
 // 404 & error
 app.use(notFound);
@@ -110,4 +117,4 @@ if (!isVercel) {
   });
 }
 
-export default app;
+export default app;
