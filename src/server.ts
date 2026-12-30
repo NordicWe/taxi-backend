@@ -36,6 +36,9 @@ app.use((req, _res, next) => {
   next();
 });
 
+// Behind Vercel's proxy every request has the proxy's IP; use the visitor's IP for rate limits
+if (isVercel) app.set('trust proxy', 1);
+
 // Security
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 

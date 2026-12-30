@@ -1,11 +1,17 @@
 import { Request, Response, NextFunction } from 'express';
-import { sendDriverApplication } from '../utils/mailer';
+import { sendApplicationReceived, sendDriverApplication } from '../utils/mailer';
 
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
 // POST /api/applications  (public)
 export const createApplication = async (req: Request, res: Response, next: NextFunction) => {
   try {
+    // Hidden form field that people never see; only bots fill it in
+    if (req.body?.faxNumber) {
+      res.status(201).json({ success: true });
+      return;
+    }
+
     const application = {
       name: text(req.body?.name, 80),
       email: text(req.body?.email, 120),
@@ -27,7 +33,10 @@ export const createApplication = async (req: Request, res: Response, next: NextF
       return;
     }
 
-    res.status(201).json({ success: true });
+    // The application has arrived even if this auto-reply fails
+    const confirmationSent = await sendApplicationReceived(application.email);
+
+    res.status(201).json({ success: true, confirmationSent });
   } catch (err) {
     next(err);
   }
