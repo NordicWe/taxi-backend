@@ -205,3 +205,38 @@ export async function sendNewBookingNotification(booking: Book): Promise<boolean
     textContent: text,
   });
 }
+
+
+export interface DriverApplication {
+  name: string;
+  email: string;
+  phone: string;
+  company: string;
+  vehicle: string;
+  message: string;
+}
+
+// "Bli åkare" ansökan → admin (NOTIFY_EMAIL)
+export async function sendDriverApplication(a: DriverApplication): Promise<boolean> {
+  if (!config.NOTIFY_EMAIL) {
+    console.warn('[mailer] NOTIFY_EMAIL тохируулаагүй — өргөдөл илгээгдсэнгүй');
+    return false;
+  }
+
+  const lines: [string, string][] = [
+    ['Namn / Name', a.name],
+    ['E-post / Email', a.email],
+    ['Telefon / Phone', a.phone],
+    ['Företag / Company', a.company],
+    ['Fordon / Vehicle', a.vehicle],
+    ['Meddelande / Message', a.message],
+  ];
+  const filled = lines.filter(([, value]) => value);
+
+  return sendEmail({
+    to: [{ email: config.NOTIFY_EMAIL }],
+    subject: `Ny åkaransökan / New driver application: ${a.name}`,
+    htmlContent: filled.map(([label, value]) => `<p><strong>${esc(label)}:</strong> ${esc(value)}</p>`).join(''),
+    textContent: filled.map(([label, value]) => `${label}: ${value}`).join('\n'),
+  });
+}
