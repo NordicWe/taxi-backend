@@ -51,7 +51,8 @@ app.use(
   }),
 );
 
-// JSON body parsing
+// JSON body parsing. Applications can carry a CV file, so they get a larger limit.
+app.use('/api/applications', express.json({ limit: '4.5mb' }));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 

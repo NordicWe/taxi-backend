@@ -15,10 +15,11 @@ interface SendEmailParams {
   htmlContent: string;
   textContent?: string;
   replyTo?: BrevoContact;
+  attachment?: { name: string; content: string }[]; // content: base64
 }
 
 // Brevo transactional email API руу мэйл илгээх суурь функц
-async function sendEmail({ to, subject, htmlContent, textContent, replyTo }: SendEmailParams): Promise<boolean> {
+async function sendEmail({ to, subject, htmlContent, textContent, replyTo, attachment }: SendEmailParams): Promise<boolean> {
   if (!config.BREVO_API_KEY || !config.MAIL_FROM_EMAIL) {
     console.warn('[mailer] BREVO_API_KEY эсвэл MAIL_FROM_EMAIL тохируулаагүй — мэйл илгээгдсэнгүй');
     return false;
@@ -39,6 +40,7 @@ async function sendEmail({ to, subject, htmlContent, textContent, replyTo }: Sen
         htmlContent,
         ...(textContent ? { textContent } : {}),
         ...(replyTo ? { replyTo } : {}),
+        ...(attachment ? { attachment } : {}),
       }),
     });
 
@@ -150,27 +152,61 @@ export async function sendNewBookingNotification(booking: Book): Promise<boolean
 
 
 export interface DriverApplication {
+  role: 'akare' | 'forare';
   name: string;
   email: string;
   phone: string;
-  company: string;
-  vehicle: string;
+  city: string;
+  experience: string;
+  hours: string;
+  startDate: string;
   message: string;
+  company: string;
+  orgNumber: string;
+  permit: boolean;
+  vehicleCount: string;
+  vehicle: string;
+  fuel: string;
+  license: boolean;
+  regionCert: boolean;
+  cpr: boolean;
 }
 
-// "Bli åkare" ansökan → admin (NOTIFY_EMAIL)
-export async function sendDriverApplication(a: DriverApplication): Promise<boolean> {
+// "Bli en del av oss" ansökan (åkare eller förare) → admin (NOTIFY_EMAIL)
+export async function sendDriverApplication(a: DriverApplication, cv?: { name: string; content: string }): Promise<boolean> {
   if (!config.NOTIFY_EMAIL) {
     console.warn('[mailer] NOTIFY_EMAIL тохируулаагүй — өргөдөл илгээгдсэнгүй');
     return false;
   }
 
+  const isOwner = a.role === 'akare';
+  const kind = isOwner ? 'Ny åkaransökan / New taxi owner application' : 'Ny föraransökan / New driver application';
+  const yesNo = (v: boolean) => (v ? 'Ja / Yes' : 'Nej / No');
+  const roleLines: [string, string][] = isOwner
+    ? [
+        ['Företagsnamn / Company', a.company],
+        ['Organisationsnummer / Company reg. no.', a.orgNumber],
+        ['Taxitrafiktillstånd / Taxi traffic licence', yesNo(a.permit)],
+        ['Antal fordon / Number of vehicles', a.vehicleCount],
+        ['Bilmodell och årsmodell / Car model and year', a.vehicle],
+        ['Drivmedel / Fuel', a.fuel],
+      ]
+    : [
+        ['Taxiförarlegitimation / Taxi driver licence', yesNo(a.license)],
+        ['Regionens förarcertifiering / Regional driver certification', yesNo(a.regionCert)],
+        ['HLR-utbildning / CPR training', yesNo(a.cpr)],
+        ['CV', cv ? `Bifogat / Attached: ${cv.name}` : 'Inte bifogat / Not attached'],
+      ];
+
   const lines: [string, string][] = [
     ['Namn / Name', a.name],
     ['E-post / Email', a.email],
     ['Telefon / Phone', a.phone],
-    ['Företag / Company', a.company],
-    ['Fordon / Vehicle', a.vehicle],
+    ['Bostadsort / Home town', a.city],
+    ...roleLines,
+    ['Erfarenhet inom taxi / Taxi experience', a.experience],
+    ['Önskade arbetstider / Preferred hours', a.hours],
+    ['Möjligt startdatum / Possible start date', a.startDate],
     ['Meddelande / Message', a.message],
   ];
   const filled = lines.filter(([, value]) => value);
@@ -178,9 +214,10 @@ export async function sendDriverApplication(a: DriverApplication): Promise<boole
   return sendEmail({
     to: [{ email: config.NOTIFY_EMAIL }],
     replyTo: { email: a.email, name: a.name }, // "Reply" goes straight to the applicant
-    subject: `Ny åkaransökan / New driver application: ${a.name}`,
+    subject: `${kind}: ${a.name}`,
+    ...(cv ? { attachment: [cv] } : {}),
     htmlContent: layout({
-      badge: '🚕 Ny åkaransökan / New driver application',
+      badge: `🚕 ${kind}`,
       title: a.name,
       body:
         paragraph('En ny intresseanmälan har kommit in via hemsidan. / A new application has arrived from the website.') +
